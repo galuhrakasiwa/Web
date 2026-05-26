@@ -391,13 +391,14 @@
             <label class="mb-2 block font-hud text-xs uppercase tracking-[0.18em] text-cyan-200">Google Apps Script Deployment URL</label>
             <input id="googleWebhookUrl" type="url" class="input-field" placeholder="https://script.google.com/macros/s/AKfycbx.../exec" oninput="saveCloudConfig()" onchange="saveCloudConfig()" onblur="saveCloudConfig()" />
             <p class="mt-2 text-xs text-cyan-100/45">
-              URL otomatis tersimpan di LocalStorage saat diketik. Setelah URL aktif, setiap tambah/hapus transaksi atau aset akan langsung AUTO-SYNC ke Google Sheets tanpa klik manual. Karena memakai mode no-cors, browser tidak dapat membaca response, tetapi request tetap dikirim.
+              URL otomatis tersimpan di LocalStorage. Setelah URL aktif, setiap tambah/hapus transaksi atau aset langsung AUTO-SYNC ke Google Sheets. Tombol Load Cloud Data dapat mengambil data dari Apps Script untuk komputer/browser baru.
             </p>
             <p id="webhookSavedText" class="mt-2 font-hud text-[11px] uppercase tracking-[0.16em] text-cyan-200/70">Webhook URL: belum disimpan</p>
           </div>
 
           <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
             <button type="button" class="hud-btn hud-btn-emerald whitespace-nowrap" onclick="syncAllLocalDataToCloud(event)">⚡ Sync All Local Data</button>
+            <button type="button" class="hud-btn hud-btn-blue whitespace-nowrap" onclick="loadDataFromGoogleSheets(event)">📥 Load Cloud Data</button>
             <button type="button" class="hud-btn hud-btn-blue whitespace-nowrap" onclick="testCloudWebhook(event)">🛰️ Test Link</button>
             <button type="button" class="hud-btn tab-inactive whitespace-nowrap" onclick="clearGoogleWebhookUrl(event)">🧹 Clear URL</button>
           </div>
@@ -724,7 +725,7 @@
   </main>
 
   <footer class="mx-auto max-w-7xl px-4 pb-8 text-center text-xs text-cyan-100/45 sm:px-6 lg:px-8">
-    P3R // Finance Re-Loaded HUD menyimpan data offline di LocalStorage dan AUTO-SYNC online ke Google Sheets via Apps Script Webhook saat data berubah.
+    P3R // Finance Re-Loaded HUD menyimpan data offline di LocalStorage dan AUTO-SYNC online ke Google Sheets saat data berubah, serta dapat LOAD kembali data cloud ke browser baru.
   </footer>
 
   <script>
@@ -1014,6 +1015,112 @@
       const payload = buildCloudPayload(action, entityType, changedRecord);
       console.info('[P3R AUTO-SYNC]', action, entityType, changedRecord);
       await postToGoogleAppsScript(payload, true);
+    }
+
+    function normalizeCloudArray(value) {
+      if (!Array.isArray(value)) return [];
+      return value.filter(item => item && typeof item === 'object');
+    }
+
+    function mergeById(localRows, cloudRows) {
+      const map = new Map();
+
+      normalizeCloudArray(localRows).forEach(item => {
+        if (item.id) map.set(item.id, item);
+      });
+
+      normalizeCloudArray(cloudRows).forEach(item => {
+        if (item.id) {
+          map.set(item.id, item);
+        } else {
+          const generatedId = crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random());
+          map.set(generatedId, { ...item, id: generatedId });
+        }
+      });
+
+      return [...map.values()];
+    }
+
+    function extractCloudDataset(payload) {
+      if (!payload || typeof payload !== 'object') {
+        return { transactions: [], investments: [] };
+      }
+
+      if (payload.data && typeof payload.data === 'object') {
+        return {
+          transactions: normalizeCloudArray(payload.data.transactions),
+          investments: normalizeCloudArray(payload.data.investments)
+        };
+      }
+
+      return {
+        transactions: normalizeCloudArray(payload.transactions),
+        investments: normalizeCloudArray(payload.investments)
+      };
+    }
+
+    async function loadDataFromGoogleSheets(event) {
+      if (event) event.stopPropagation();
+
+      const baseUrl = getGoogleWebhookUrl();
+
+      if (!baseUrl) {
+        alert('Google Apps Script Deployment URL belum diisi.');
+        updateCloudStatus();
+        return;
+      }
+
+      const shouldContinue = confirm(
+        'Load Cloud Data akan mengambil data dari Google Sheets lalu menggabungkannya ke LocalStorage browser ini.\n\nLanjutkan?'
+      );
+
+      if (!shouldContinue) return;
+
+      try {
+        updateCloudStatus('syncing', 'LOADING // CLOUD DATA');
+
+        const separator = baseUrl.includes('?') ? '&' : '?';
+        const getUrl = `${baseUrl}${separator}mode=export-json&t=${Date.now()}`;
+
+        const response = await fetch(getUrl, {
+          method: 'GET',
+          cache: 'no-store'
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status} ${response.statusText}`);
+        }
+
+        const payload = await response.json();
+        const cloudData = extractCloudDataset(payload);
+
+        transactions = mergeById(transactions, cloudData.transactions);
+        investments = mergeById(investments, cloudData.investments);
+
+        saveTransactions();
+        saveInvestments();
+
+        renderAll();
+        setLastSyncLabel();
+        updateCloudStatus(null, 'RESTORED // CLOUD DATA LOADED');
+
+        alert(
+          `Load Cloud Data selesai.\n\n` +
+          `Transaksi di LocalStorage: ${transactions.length} data\n` +
+          `Investasi di LocalStorage: ${investments.length} data\n\n` +
+          `Data dari Google Sheets sudah digabungkan ke browser ini.`
+        );
+
+        setTimeout(() => updateCloudStatus(), 1800);
+
+      } catch (error) {
+        console.error('Load Cloud Data failed:', error);
+        updateCloudStatus('error', 'ERROR // LOAD CLOUD FAILED');
+        alert(
+          `Gagal mengambil data dari Google Sheets: ${error.message}\n\n` +
+          `Pastikan Apps Script doGet sudah mendukung mode=export-json dan mengembalikan JSON.`
+        );
+      }
     }
 
     async function syncAllLocalDataToCloud(event) {
