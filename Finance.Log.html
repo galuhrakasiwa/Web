@@ -1,0 +1,1719 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>P3R // Finance Re-Loaded HUD</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            orbitron: ['Orbitron', 'sans-serif'],
+            space: ['Space Grotesk', 'sans-serif']
+          },
+          colors: {
+            hud: {
+              navy: '#0b141a',
+              panel: '#0f2431',
+              cyan: '#00e5ff',
+              blue: '#0055ff',
+              ice: '#dffaff',
+              gain: '#00ff9c',
+              loss: '#ff3d8a'
+            }
+          },
+          boxShadow: {
+            neon: '0 0 18px rgba(0, 229, 255, .55), 0 0 44px rgba(0, 85, 255, .25)',
+            neonSoft: '0 0 12px rgba(0, 229, 255, .28)',
+            emeraldNeon: '0 0 18px rgba(0, 255, 156, .45)',
+            roseNeon: '0 0 18px rgba(255, 61, 138, .45)'
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --hud-navy: #0b141a;
+      --hud-panel: rgba(10, 27, 40, .78);
+      --hud-cyan: #00e5ff;
+      --hud-blue: #0055ff;
+      --hud-ice: #dffaff;
+      --hud-gain: #00ff9c;
+      --hud-loss: #ff3d8a;
+      --line: rgba(0, 229, 255, .32);
+    }
+
+    * {
+      box-sizing: border-box;
+      scroll-behavior: smooth;
+    }
+
+    body {
+      min-height: 100vh;
+      font-family: 'Space Grotesk', sans-serif;
+      color: var(--hud-ice);
+      background:
+        radial-gradient(circle at 15% 15%, rgba(0, 229, 255, .25), transparent 28%),
+        radial-gradient(circle at 85% 6%, rgba(0, 85, 255, .30), transparent 28%),
+        radial-gradient(circle at 50% 90%, rgba(0, 229, 255, .14), transparent 36%),
+        linear-gradient(135deg, #060d13 0%, #0b141a 45%, #071827 100%);
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: .19;
+      background-image:
+        linear-gradient(rgba(0, 229, 255, .18) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 229, 255, .18) 1px, transparent 1px);
+      background-size: 44px 44px;
+      mask-image: linear-gradient(to bottom, transparent, black 10%, black 80%, transparent);
+      z-index: -2;
+    }
+
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(115deg, transparent 0 8%, rgba(0, 229, 255, .08) 8.2% 8.6%, transparent 8.8% 100%),
+        linear-gradient(245deg, transparent 0 17%, rgba(0, 85, 255, .10) 17.1% 17.6%, transparent 17.8% 100%),
+        linear-gradient(300deg, transparent 0 78%, rgba(0, 229, 255, .08) 78.1% 78.5%, transparent 78.7% 100%);
+      z-index: -1;
+    }
+
+    .font-hud {
+      font-family: 'Orbitron', sans-serif;
+      letter-spacing: .02em;
+    }
+
+    .hud-panel {
+      position: relative;
+      background:
+        linear-gradient(135deg, rgba(13, 36, 52, .92), rgba(6, 18, 30, .74)),
+        radial-gradient(circle at top right, rgba(0, 229, 255, .13), transparent 38%);
+      border: 1px solid rgba(0, 229, 255, .30);
+      box-shadow:
+        inset 0 0 30px rgba(0, 229, 255, .04),
+        0 22px 65px rgba(0, 0, 0, .32),
+        0 0 20px rgba(0, 229, 255, .13);
+      backdrop-filter: blur(16px);
+      clip-path: polygon(0 0, calc(100% - 24px) 0, 100% 24px, 100% 100%, 24px 100%, 0 calc(100% - 24px));
+    }
+
+    .hud-panel::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      clip-path: polygon(0 0, calc(100% - 24px) 0, 100% 24px, 100% 100%, 24px 100%, 0 calc(100% - 24px));
+      border: 1px solid rgba(223, 250, 255, .06);
+    }
+
+    .hud-shard {
+      clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 50%, calc(100% - 18px) 100%, 0 100%, 14px 50%);
+    }
+
+    .hud-cut {
+      clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 18px 100%, 0 calc(100% - 18px));
+    }
+
+    .hud-btn {
+      position: relative;
+      min-height: 44px;
+      padding: .78rem 1.05rem;
+      font-family: 'Orbitron', sans-serif;
+      font-size: .78rem;
+      font-weight: 800;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+      transition: .2s ease;
+      clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 50%, calc(100% - 16px) 100%, 0 100%, 12px 50%);
+    }
+
+    .hud-btn:hover {
+      transform: translateY(-1px) translateX(1px);
+      filter: brightness(1.14);
+    }
+
+    .hud-btn-blue {
+      color: white;
+      background: linear-gradient(135deg, #0055ff, #00b7ff);
+      box-shadow: 0 0 16px rgba(0, 229, 255, .45), inset 0 0 18px rgba(255,255,255,.08);
+    }
+
+    .hud-btn-emerald {
+      color: #001b13;
+      background: linear-gradient(135deg, #00ff9c, #8bffd9);
+      box-shadow: 0 0 16px rgba(0, 255, 156, .45), inset 0 0 18px rgba(255,255,255,.18);
+    }
+
+    .hud-btn-danger {
+      color: white;
+      background: linear-gradient(135deg, #ff1b6b, #ff5ca1);
+      box-shadow: 0 0 14px rgba(255, 61, 138, .40);
+      clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%, 8px 50%);
+      padding: .55rem .8rem;
+      font-size: .75rem;
+      font-weight: 900;
+      font-family: 'Orbitron', sans-serif;
+    }
+
+    .tab-active {
+      color: #00131a;
+      background: linear-gradient(135deg, #00e5ff, #dffaff);
+      box-shadow: 0 0 22px rgba(0, 229, 255, .62);
+    }
+
+    .tab-inactive {
+      color: #b8f5ff;
+      background: rgba(0, 229, 255, .08);
+      border: 1px solid rgba(0, 229, 255, .24);
+    }
+
+    .stat-card {
+      position: relative;
+      overflow: hidden;
+      background:
+        linear-gradient(135deg, rgba(9, 28, 43, .88), rgba(6, 17, 27, .82)),
+        radial-gradient(circle at 85% 18%, rgba(0, 229, 255, .17), transparent 36%);
+      border: 1px solid rgba(0, 229, 255, .30);
+      clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px));
+    }
+
+    .stat-card::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      right: -30%;
+      width: 60%;
+      height: 100%;
+      background: linear-gradient(105deg, transparent, rgba(255,255,255,.09), transparent);
+      transform: skewX(-20deg);
+    }
+
+    .input-field {
+      width: 100%;
+      border: 1px solid rgba(0, 229, 255, .34);
+      background: rgba(4, 14, 23, .78);
+      color: #dffaff;
+      border-radius: 0;
+      clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+      padding: .85rem 1rem;
+      outline: none;
+      transition: .18s ease;
+    }
+
+    .input-field:focus {
+      border-color: rgba(0, 229, 255, .92);
+      box-shadow: 0 0 0 4px rgba(0, 229, 255, .12), 0 0 18px rgba(0, 229, 255, .24);
+      background: rgba(4, 18, 30, .95);
+    }
+
+    .input-field::placeholder {
+      color: rgba(223, 250, 255, .42);
+    }
+
+    select.input-field option {
+      background: #08131d;
+      color: #dffaff;
+    }
+
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      filter: invert(1) brightness(1.7) hue-rotate(130deg);
+    }
+
+    .table-row-hud {
+      background: rgba(5, 18, 30, .62);
+      border-bottom: 1px solid rgba(0, 229, 255, .12);
+    }
+
+    .table-row-hud:hover {
+      background: rgba(0, 229, 255, .08);
+    }
+
+    .scanline {
+      position: relative;
+      overflow: hidden;
+    }
+
+    .scanline::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: linear-gradient(to bottom, transparent 0%, rgba(0,229,255,.08) 49%, transparent 50%);
+      background-size: 100% 7px;
+      opacity: .22;
+    }
+
+    .progress-shell {
+      height: 18px;
+      border: 1px solid rgba(0, 229, 255, .36);
+      background: rgba(3, 12, 20, .76);
+      box-shadow: inset 0 0 12px rgba(0,0,0,.45);
+      clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%, 8px 50%);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      transition: width .25s ease;
+      box-shadow: 0 0 18px currentColor;
+      clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 0 100%);
+    }
+
+    .empty-state {
+      border: 1px dashed rgba(0, 229, 255, .28);
+      background: rgba(0, 229, 255, .045);
+      color: rgba(223, 250, 255, .63);
+      font-style: italic;
+    }
+
+    canvas {
+      max-height: 335px;
+      min-height: 260px;
+    }
+
+    .fade-in {
+      animation: fadeIn .22s ease both;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+
+    .cloud-online {
+      color: #00ff9c;
+      text-shadow: 0 0 12px rgba(0,255,156,.85);
+      animation: pulseOnline 1.4s infinite alternate;
+    }
+
+    .cloud-offline {
+      color: #ff3d8a;
+      text-shadow: 0 0 10px rgba(255,61,138,.55);
+    }
+
+    .cloud-syncing {
+      color: #00e5ff;
+      text-shadow: 0 0 12px rgba(0,229,255,.85);
+      animation: pulseOnline .7s infinite alternate;
+    }
+
+    @keyframes pulseOnline {
+      from { opacity: .62; }
+      to { opacity: 1; }
+    }
+
+    @media (max-width: 640px) {
+      .hud-panel {
+        clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+      }
+
+      .hud-btn {
+        width: 100%;
+        justify-content: center;
+      }
+
+      canvas {
+        min-height: 240px;
+        max-height: 280px;
+      }
+    }
+  </style>
+</head>
+
+<body class="font-space">
+  <header class="sticky top-0 z-50 border-b border-cyan-300/20 bg-[#07111a]/85 backdrop-blur-xl">
+    <div class="mx-auto max-w-7xl px-4 py-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+        <div class="flex items-start gap-3">
+          <div class="scanline flex h-14 w-14 shrink-0 items-center justify-center border border-cyan-300/50 bg-cyan-300/10 text-2xl shadow-neon hud-cut">
+            🔷
+          </div>
+          <div>
+            <p class="font-hud text-[11px] uppercase tracking-[0.38em] text-cyan-200/70">Dark Hour Ledger System</p>
+            <h1 class="font-hud text-xl font-black text-white drop-shadow-[0_0_10px_rgba(0,229,255,.8)] sm:text-2xl">
+              P3R // FINANCE <span class="text-cyan-300">[ RE-LOADED HUD ]</span>
+            </h1>
+            <p class="mt-1 max-w-2xl text-sm text-cyan-100/62">All-in-One Finance Hub dengan LocalStorage, visualisasi neon, dan export Excel native.</p>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
+          <nav class="grid gap-2 rounded-none border border-cyan-300/20 bg-cyan-300/5 p-1 sm:grid-cols-2">
+            <button id="tabCashBtn" type="button" class="hud-btn tab-active" onclick="switchTab('cash')">🔮 Keuangan Pribadi</button>
+            <button id="tabInvestBtn" type="button" class="hud-btn tab-inactive" onclick="switchTab('investment')">⚔️ Portofolio Investasi</button>
+          </nav>
+
+          <button type="button" class="hud-btn hud-btn-emerald" onclick="exportAllData()">📥 Backup Master (.XLSX)</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+
+  <section class="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
+    <div class="hud-panel p-5 sm:p-6">
+      <button type="button" class="flex w-full flex-col gap-3 text-left lg:flex-row lg:items-center lg:justify-between" onclick="toggleCloudPanel()">
+        <div>
+          <p class="font-hud text-xs uppercase tracking-[0.28em] text-cyan-300">🌐 CLOUD SYNC CONFIG [GOOGLE SHEETS]</p>
+          <h2 class="font-hud mt-2 text-xl font-black text-white">Google Apps Script Webhook Gateway</h2>
+          <p class="mt-2 text-sm text-cyan-100/58">
+            Offline tetap aktif via LocalStorage. Jika Deployment URL diisi, data akan dikirim otomatis sebagai JSON POST no-cors ke Google Sheets.
+          </p>
+        </div>
+        <div class="hud-btn hud-btn-blue w-full text-center lg:w-auto" id="cloudPanelToggleText">OPEN CONFIG ▾</div>
+      </button>
+
+      <div id="cloudPanelBody" class="mt-5 hidden border-t border-cyan-300/20 pt-5">
+        <div class="grid gap-4 xl:grid-cols-[1fr_auto] xl:items-end">
+          <div>
+            <label class="mb-2 block font-hud text-xs uppercase tracking-[0.18em] text-cyan-200">Google Apps Script Deployment URL</label>
+            <input id="googleWebhookUrl" type="url" class="input-field" placeholder="https://script.google.com/macros/s/AKfycbx.../exec" oninput="saveCloudConfig()" onchange="saveCloudConfig()" onblur="saveCloudConfig()" />
+            <p class="mt-2 text-xs text-cyan-100/45">
+              URL otomatis tersimpan di LocalStorage saat diketik. Setelah URL aktif, setiap tambah/hapus transaksi atau aset akan langsung AUTO-SYNC ke Google Sheets tanpa klik manual. Karena memakai mode no-cors, browser tidak dapat membaca response, tetapi request tetap dikirim.
+            </p>
+            <p id="webhookSavedText" class="mt-2 font-hud text-[11px] uppercase tracking-[0.16em] text-cyan-200/70">Webhook URL: belum disimpan</p>
+          </div>
+
+          <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
+            <button type="button" class="hud-btn hud-btn-emerald whitespace-nowrap" onclick="syncAllLocalDataToCloud(event)">⚡ Sync All Local Data</button>
+            <button type="button" class="hud-btn hud-btn-blue whitespace-nowrap" onclick="testCloudWebhook(event)">🛰️ Test Link</button>
+            <button type="button" class="hud-btn tab-inactive whitespace-nowrap" onclick="clearGoogleWebhookUrl(event)">🧹 Clear URL</button>
+          </div>
+        </div>
+
+        <div class="mt-4 grid gap-3 border border-cyan-300/20 bg-cyan-300/5 p-4 text-sm lg:grid-cols-3 hud-cut">
+          <div>
+            <span class="font-hud text-xs uppercase tracking-[0.18em] text-cyan-200">Cloud Status:</span>
+            <span id="cloudStatusText" class="ml-2 font-hud text-xs font-black text-cyan-100">OFFLINE // LOCAL ONLY</span>
+          </div>
+          <div>
+            <span class="font-hud text-xs uppercase tracking-[0.18em] text-cyan-200">Auto Sync:</span>
+            <span id="autoSyncModeText" class="ml-2 font-hud text-xs font-black text-cyan-100/55">WAITING URL</span>
+          </div>
+          <div id="cloudLastSyncText" class="text-cyan-100/55">Last sync: -</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+    <section id="cashTab" class="fade-in space-y-6">
+      <div class="grid gap-6 xl:grid-cols-[1.1fr_.9fr]">
+        <section class="hud-panel scanline p-5 sm:p-6">
+          <div class="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+            <div>
+              <p class="font-hud text-xs uppercase tracking-[0.28em] text-cyan-300">Finance Arcana</p>
+              <h2 class="font-hud mt-2 text-2xl font-black text-white sm:text-3xl">🔮 Keuangan Pribadi</h2>
+              <p class="mt-2 text-sm text-cyan-100/60">Pantau saldo, inflow, dan outflow pada active phase pilihan.</p>
+            </div>
+
+            <div class="w-full lg:w-80">
+              <label class="mb-2 block font-hud text-xs uppercase tracking-[0.18em] text-cyan-200">Active Phase / Bulan</label>
+              <select id="periodFilter" class="input-field font-semibold" onchange="renderCashDashboard()"></select>
+            </div>
+          </div>
+
+          <div class="mt-7 grid gap-4 md:grid-cols-3">
+            <div class="stat-card p-5">
+              <div class="flex items-center justify-between">
+                <span class="font-hud text-xs uppercase tracking-[0.18em] text-cyan-200/80">Current Balance</span>
+                <span class="text-2xl">💎</span>
+              </div>
+              <p id="balanceCard" class="font-hud mt-5 break-words text-2xl font-black text-white drop-shadow-[0_0_13px_rgba(0,229,255,.85)] sm:text-3xl">Rp0</p>
+              <p class="mt-2 text-xs text-cyan-100/55">Income minus expense.</p>
+            </div>
+
+            <div class="stat-card border-emerald-300/40 p-5 shadow-emeraldNeon">
+              <div class="flex items-center justify-between">
+                <span class="font-hud text-xs uppercase tracking-[0.18em] text-emerald-200">Total Income</span>
+                <span class="text-2xl">GAIN</span>
+              </div>
+              <p id="incomeCard" class="font-hud mt-5 break-words text-2xl font-black text-hud-gain drop-shadow-[0_0_12px_rgba(0,255,156,.72)] sm:text-3xl">Rp0</p>
+              <p class="mt-2 text-xs text-emerald-100/60">Cash inflow this phase.</p>
+            </div>
+
+            <div class="stat-card border-pink-300/40 p-5 shadow-roseNeon">
+              <div class="flex items-center justify-between">
+                <span class="font-hud text-xs uppercase tracking-[0.18em] text-pink-200">Total Expense</span>
+                <span class="text-2xl">LOSS</span>
+              </div>
+              <p id="expenseCard" class="font-hud mt-5 break-words text-2xl font-black text-hud-loss drop-shadow-[0_0_12px_rgba(255,61,138,.74)] sm:text-3xl">Rp0</p>
+              <p class="mt-2 text-xs text-pink-100/60">Cash outflow this phase.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="hud-panel p-5 sm:p-6">
+          <div>
+            <p class="font-hud text-xs uppercase tracking-[0.28em] text-cyan-300">Input Command</p>
+            <h2 class="font-hud mt-2 text-2xl font-black text-white">▶ Record Transaction</h2>
+          </div>
+
+          <form id="transactionForm" class="mt-5 space-y-4" onsubmit="addTransaction(event)">
+            <div>
+              <label class="mb-2 block font-hud text-xs uppercase tracking-[0.18em] text-cyan-200">Flow Type</label>
+              <div class="grid grid-cols-2 gap-3">
+                <label class="hud-cut cursor-pointer border border-emerald-300/40 bg-emerald-300/10 p-3 text-center font-hud text-sm font-black text-emerald-200 transition hover:bg-emerald-300/20">
+                  <input type="radio" name="transactionType" value="income" checked class="mr-2 accent-cyan-300" />
+                  INFLOW
+                </label>
+                <label class="hud-cut cursor-pointer border border-pink-300/40 bg-pink-300/10 p-3 text-center font-hud text-sm font-black text-pink-200 transition hover:bg-pink-300/20">
+                  <input type="radio" name="transactionType" value="expense" class="mr-2 accent-cyan-300" />
+                  OUTFLOW
+                </label>
+              </div>
+            </div>
+
+            <div class="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label class="mb-2 block font-hud text-xs uppercase tracking-[0.18em] text-cyan-200">Nominal</label>
+                <input id="transactionAmount" type="number" min="0" step="100" class="input-field" placeholder="150000" required />
+              </div>
+              <div>
+                <label class="mb-2 block font-hud text-xs uppercase tracking-[0.18em] text-cyan-200">Tanggal</label>
+                <input id="transactionDate" type="date" class="input-field" required />
+              </div>
+            </div>
+
+            <div>
+              <label class="mb-2 block font-hud text-xs uppercase tracking-[0.18em] text-cyan-200">Category</label>
+              <select id="transactionCategory" class="input-field" required>
+                <option value="💰 Gaji">💰 Gaji</option>
+                <option value="📈 Investasi">📈 Investasi</option>
+                <option value="🍔 Makanan & Minuman">🍔 Makanan & Minuman</option>
+                <option value="🚗 Transportasi">🚗 Transportasi</option>
+                <option value="🛒 Belanja Bulanan">🛒 Belanja Bulanan</option>
+                <option value="⚡ Tagihan & Hiburan">⚡ Tagihan & Hiburan</option>
+                <option value="🎸 Lain-lain">🎸 Lain-lain</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="mb-2 block font-hud text-xs uppercase tracking-[0.18em] text-cyan-200">Note</label>
+              <input id="transactionNote" type="text" class="input-field" placeholder="Makan siang, gaji bulanan, bayar listrik..." />
+            </div>
+
+            <button class="hud-btn hud-btn-blue w-full" type="submit">＋ Execute Record</button>
+          </form>
+        </section>
+      </div>
+
+      <div class="grid gap-6 lg:grid-cols-2">
+        <section class="hud-panel p-5 sm:p-6">
+          <div class="mb-4">
+            <h3 class="font-hud text-lg font-black text-white">▶ Cashflow Combat Chart</h3>
+            <p class="text-sm text-cyan-100/58">Bar chart perbandingan inflow vs outflow pada phase terpilih.</p>
+          </div>
+          <div id="cashFlowEmpty" class="empty-state hidden p-8 text-center">Belum ada rekaman data</div>
+          <canvas id="cashFlowChart"></canvas>
+        </section>
+
+        <section class="hud-panel p-5 sm:p-6">
+          <div class="mb-4">
+            <h3 class="font-hud text-lg font-black text-white">▶ Expense Arcana Spread</h3>
+            <p class="text-sm text-cyan-100/58">Distribusi pengeluaran berdasarkan kategori.</p>
+          </div>
+          <div id="expensePieEmpty" class="empty-state hidden p-8 text-center">Belum ada rekaman data</div>
+          <canvas id="expensePieChart"></canvas>
+        </section>
+      </div>
+
+      <section class="hud-panel p-5 sm:p-6">
+        <div class="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <h3 class="font-hud text-xl font-black text-white">▶ Transaction Logs</h3>
+            <p class="text-sm text-cyan-100/58">Daftar mutasi pada Active Phase yang sedang dipilih.</p>
+          </div>
+          <button class="hud-btn hud-btn-blue" type="button" onclick="exportCurrentMonthTransactions()">📄 Export Sheet (.XLSX)</button>
+        </div>
+
+        <div class="overflow-hidden border border-cyan-300/24 bg-[#06111b]/60">
+          <div class="overflow-x-auto">
+            <table class="min-w-full text-left text-sm">
+              <thead class="border-b border-cyan-300/24 bg-cyan-300/8 font-hud text-[11px] uppercase tracking-[0.16em] text-cyan-100/75">
+                <tr>
+                  <th class="px-4 py-3">Date</th>
+                  <th class="px-4 py-3">Flow</th>
+                  <th class="px-4 py-3">Category</th>
+                  <th class="px-4 py-3">Note</th>
+                  <th class="px-4 py-3 text-right">Amount</th>
+                  <th class="px-4 py-3 text-center">Delete</th>
+                </tr>
+              </thead>
+              <tbody id="transactionTableBody"></tbody>
+            </table>
+          </div>
+          <div id="transactionEmpty" class="hidden p-8 text-center italic text-cyan-100/55">Belum ada rekaman data</div>
+        </div>
+      </section>
+    </section>
+
+    <section id="investmentTab" class="hidden fade-in space-y-6">
+      <div class="grid gap-6 xl:grid-cols-[.95fr_1.05fr]">
+        <section class="hud-panel scanline p-5 sm:p-6">
+          <div>
+            <p class="font-hud text-xs uppercase tracking-[0.28em] text-cyan-300">Investment Persona</p>
+            <h2 class="font-hud mt-2 text-2xl font-black text-white sm:text-3xl">⚔️ Portfolio Investment</h2>
+            <p class="mt-2 text-sm text-cyan-100/58">Pantau modal, platform, dan konsentrasi aset.</p>
+          </div>
+
+          <div class="stat-card mt-6 p-5 shadow-neon">
+            <div class="flex items-center justify-between">
+              <span class="font-hud text-xs uppercase tracking-[0.18em] text-cyan-200">Total Accumulated Capital</span>
+              <span class="text-2xl">🏦</span>
+            </div>
+            <p id="investmentTotalCard" class="font-hud mt-5 break-words text-3xl font-black text-white drop-shadow-[0_0_18px_rgba(0,229,255,.95)] sm:text-4xl">Rp0</p>
+            <p class="mt-2 text-xs text-cyan-100/55">Total modal seluruh tactical assets inventory.</p>
+          </div>
+
+          <div class="mt-7">
+            <h3 class="font-hud text-lg font-black text-white">▶ Platform Allocation</h3>
+            <p class="mb-4 text-sm text-cyan-100/58">Doughnut chart sebaran dana berdasarkan aplikasi/platform.</p>
+            <div id="allocationEmpty" class="empty-state hidden p-8 text-center">Belum ada rekaman data</div>
+            <canvas id="allocationChart"></canvas>
+          </div>
+        </section>
+
+        <section class="hud-panel p-5 sm:p-6">
+          <div>
+            <p class="font-hud text-xs uppercase tracking-[0.28em] text-cyan-300">Asset Command</p>
+            <h2 class="font-hud mt-2 text-2xl font-black text-white">▶ Register Asset Weapon</h2>
+            <p class="mt-2 text-sm text-cyan-100/58">Platform + instrumen + ticker sama dapat diakumulasi otomatis via konfirmasi.</p>
+          </div>
+
+          <form id="investmentForm" class="mt-5 space-y-4" onsubmit="addInvestment(event)">
+            <div>
+              <label class="mb-2 block font-hud text-xs uppercase tracking-[0.18em] text-cyan-200">Platform / App</label>
+              <input id="platformName" type="text" class="input-field" placeholder="Stockbit, Bibit, Pluang" required />
+            </div>
+
+            <div>
+              <label class="mb-2 block font-hud text-xs uppercase tracking-[0.18em] text-cyan-200">Instrument Type</label>
+              <select id="instrumentType" class="input-field" required>
+                <option value="🏢 Saham">🏢 Saham</option>
+                <option value="📊 Reksa Dana">📊 Reksa Dana</option>
+                <option value="🪙 Crypto">🪙 Crypto</option>
+                <option value="📜 Obligasi / SBN">📜 Obligasi / SBN</option>
+                <option value="👑 Emas Digital">👑 Emas Digital</option>
+                <option value="🌐 Lainnya">🌐 Lainnya</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="mb-2 block font-hud text-xs uppercase tracking-[0.18em] text-cyan-200">Ticker / Kode Saham / Kode ETF</label>
+              <input id="assetCode" type="text" class="input-field uppercase" placeholder="BBCA, TLKM, IVV" />
+              <p class="mt-2 text-xs text-cyan-100/50">Opsional untuk instrumen non-saham. Bisa diisi nama produk reksa dana/emas.</p>
+            </div>
+
+            <div>
+              <label class="mb-2 block font-hud text-xs uppercase tracking-[0.18em] text-cyan-200">Current Capital</label>
+              <input id="investmentAmount" type="number" min="0" step="100" class="input-field" placeholder="5000000" required />
+            </div>
+
+            <button class="hud-btn hud-btn-blue w-full" type="submit">＋ Register Weapon</button>
+          </form>
+
+          <div class="mt-7 border border-cyan-300/24 bg-cyan-300/5 p-5 hud-cut">
+            <div>
+              <h3 class="font-hud text-lg font-black text-white">▶ Investment Value Comparison</h3>
+              <p class="text-sm text-cyan-100/58">Bandingkan Modal Investasi dengan Nilai Sekarang untuk melihat profit/loss saham atau aset.</p>
+            </div>
+
+            <div class="mt-4 grid gap-4 sm:grid-cols-2">
+              <div>
+                <label class="mb-2 block font-hud text-xs uppercase tracking-[0.18em] text-cyan-200">Pilih Saham / Aset</label>
+                <select id="simulationAsset" class="input-field" onchange="renderSimulation()"></select>
+              </div>
+              <div>
+                <label class="mb-2 block font-hud text-xs uppercase tracking-[0.18em] text-cyan-200">Nilai Sekarang</label>
+                <input id="currentMarketValue" type="number" min="0" step="100" class="input-field" placeholder="Contoh: 5750000" oninput="renderSimulation()" />
+              </div>
+            </div>
+
+            <div id="simulationEmpty" class="empty-state mt-5 p-6 text-center">Belum ada rekaman data</div>
+
+            <div id="simulationResult" class="mt-5 hidden space-y-5">
+              <div class="grid gap-4 sm:grid-cols-2">
+                <div class="stat-card p-4">
+                  <span class="font-hud text-[11px] uppercase tracking-[0.16em] text-cyan-100/70">Modal Investasi</span>
+                  <p id="investedCapitalText" class="font-hud mt-2 break-words text-xl font-black text-cyan-100">Rp0</p>
+                </div>
+                <div class="stat-card p-4">
+                  <span class="font-hud text-[11px] uppercase tracking-[0.16em] text-cyan-100/70">Nilai Sekarang</span>
+                  <p id="currentValueText" class="font-hud mt-2 break-words text-xl font-black text-white">Rp0</p>
+                </div>
+              </div>
+
+              <div>
+                <div class="mb-2 flex items-center justify-between text-sm">
+                  <span class="font-hud text-xs uppercase tracking-[0.15em] text-cyan-100/75">Modal Investasi</span>
+                  <span id="capitalPercent" class="font-hud font-black text-cyan-100">100%</span>
+                </div>
+                <div class="progress-shell">
+                  <div id="capitalBar" class="progress-fill bg-cyan-300 text-cyan-300"></div>
+                </div>
+              </div>
+
+              <div>
+                <div class="mb-2 flex items-center justify-between text-sm">
+                  <span class="font-hud text-xs uppercase tracking-[0.15em] text-cyan-100/75">Nilai Sekarang vs Modal</span>
+                  <span id="valuePercent" class="font-hud font-black text-cyan-100">0%</span>
+                </div>
+                <div class="progress-shell">
+                  <div id="valueBar" class="progress-fill bg-blue-400 text-blue-400"></div>
+                </div>
+              </div>
+
+              <div id="simulationInsight" class="border border-cyan-300/24 bg-cyan-300/5 p-4 text-sm text-cyan-50 hud-cut"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="hud-panel p-5 sm:p-6">
+        <div class="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <h3 class="font-hud text-xl font-black text-white">▶ Tactical Assets Inventory</h3>
+            <p class="text-sm text-cyan-100/58">List platform, instrument, ticker, modal, dan command hapus.</p>
+          </div>
+          <button class="hud-btn hud-btn-blue" type="button" onclick="exportInvestmentsOnly()">📄 Export Inventory (.XLSX)</button>
+        </div>
+
+        <div class="overflow-hidden border border-cyan-300/24 bg-[#06111b]/60">
+          <div class="overflow-x-auto">
+            <table class="min-w-full text-left text-sm">
+              <thead class="border-b border-cyan-300/24 bg-cyan-300/8 font-hud text-[11px] uppercase tracking-[0.16em] text-cyan-100/75">
+                <tr>
+                  <th class="px-4 py-3">Platform</th>
+                  <th class="px-4 py-3">Instrument</th>
+                  <th class="px-4 py-3">Ticker / Code</th>
+                  <th class="px-4 py-3 text-right">Capital</th>
+                  <th class="px-4 py-3 text-center">Delete</th>
+                </tr>
+              </thead>
+              <tbody id="investmentTableBody"></tbody>
+            </table>
+          </div>
+          <div id="investmentEmpty" class="hidden p-8 text-center italic text-cyan-100/55">Belum ada rekaman data</div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="mx-auto max-w-7xl px-4 pb-8 text-center text-xs text-cyan-100/45 sm:px-6 lg:px-8">
+    P3R // Finance Re-Loaded HUD menyimpan data offline di LocalStorage dan AUTO-SYNC online ke Google Sheets via Apps Script Webhook saat data berubah.
+  </footer>
+
+  <script>
+    const STORAGE_KEYS = {
+      transactions: 'p3rFinanceHub_transactions_v1',
+      investments: 'p3rFinanceHub_investments_v1',
+      googleWebhookUrl: 'p3rFinanceHub_googleWebhookUrl_v1',
+      cloudLastSync: 'p3rFinanceHub_googleCloudLastSync_v1',
+      cloudPanelOpen: 'p3rFinanceHub_cloudPanelOpen_v1'
+    };
+
+    let transactions = [];
+    let investments = [];
+    let cashFlowChart = null;
+    let expensePieChart = null;
+    let allocationChart = null;
+
+    const rupiahFormatter = new Intl.NumberFormat('id-ID', {
+      style: 'currency',
+      currency: 'IDR',
+      maximumFractionDigits: 0
+    });
+
+    const monthFormatter = new Intl.DateTimeFormat('id-ID', {
+      month: 'long',
+      year: 'numeric'
+    });
+
+    const hudPalette = [
+      '#00e5ff',
+      '#0055ff',
+      '#7dd3fc',
+      '#22d3ee',
+      '#38bdf8',
+      '#60a5fa',
+      '#a5f3fc',
+      '#0ea5e9',
+      '#67e8f9',
+      '#93c5fd'
+    ];
+
+    document.addEventListener('DOMContentLoaded', () => {
+      loadData();
+      loadCloudConfig();
+      setDefaultDates();
+      renderAll();
+      updateCloudStatus();
+    });
+
+    function loadData() {
+      transactions = JSON.parse(localStorage.getItem(STORAGE_KEYS.transactions) || '[]');
+      investments = JSON.parse(localStorage.getItem(STORAGE_KEYS.investments) || '[]');
+    }
+
+    function saveTransactions() {
+      localStorage.setItem(STORAGE_KEYS.transactions, JSON.stringify(transactions));
+    }
+
+    function saveInvestments() {
+      localStorage.setItem(STORAGE_KEYS.investments, JSON.stringify(investments));
+    }
+
+    function toggleCloudPanel(forceOpen = null) {
+      const body = document.getElementById('cloudPanelBody');
+      const label = document.getElementById('cloudPanelToggleText');
+      if (!body || !label) return;
+
+      const shouldOpen = forceOpen === null ? body.classList.contains('hidden') : forceOpen;
+
+      if (shouldOpen) {
+        body.classList.remove('hidden');
+        label.textContent = 'CLOSE CONFIG ▴';
+        localStorage.setItem(STORAGE_KEYS.cloudPanelOpen, 'true');
+      } else {
+        body.classList.add('hidden');
+        label.textContent = 'OPEN CONFIG ▾';
+        localStorage.setItem(STORAGE_KEYS.cloudPanelOpen, 'false');
+      }
+    }
+
+    function loadCloudConfig() {
+      const savedUrl = localStorage.getItem(STORAGE_KEYS.googleWebhookUrl) || '';
+      const input = document.getElementById('googleWebhookUrl');
+
+      if (input) {
+        input.value = savedUrl;
+      }
+
+      const lastSync = localStorage.getItem(STORAGE_KEYS.cloudLastSync) || '-';
+      const lastSyncEl = document.getElementById('cloudLastSyncText');
+      if (lastSyncEl) {
+        lastSyncEl.textContent = `Last sync: ${lastSync}`;
+      }
+
+      updateWebhookSavedText();
+
+      const isOpen = localStorage.getItem(STORAGE_KEYS.cloudPanelOpen) === 'true';
+      toggleCloudPanel(isOpen || !!savedUrl);
+    }
+
+    function saveCloudConfig() {
+      const input = document.getElementById('googleWebhookUrl');
+      const url = input ? input.value.trim() : '';
+
+      localStorage.setItem(STORAGE_KEYS.googleWebhookUrl, url);
+      updateWebhookSavedText();
+      updateCloudStatus();
+    }
+
+    function updateWebhookSavedText() {
+      const label = document.getElementById('webhookSavedText');
+      const url = localStorage.getItem(STORAGE_KEYS.googleWebhookUrl) || '';
+
+      if (!label) return;
+
+      if (url) {
+        const masked = maskWebhookUrl(url);
+        label.textContent = `Webhook URL tersimpan di LocalStorage: ${masked}`;
+        label.classList.remove('text-cyan-200/70');
+        label.classList.add('text-hud-gain');
+      } else {
+        label.textContent = 'Webhook URL: belum disimpan';
+        label.classList.remove('text-hud-gain');
+        label.classList.add('text-cyan-200/70');
+      }
+    }
+
+    function maskWebhookUrl(url) {
+      if (!url) return '';
+      if (url.length <= 34) return url;
+      return `${url.slice(0, 22)}...${url.slice(-12)}`;
+    }
+
+    function clearGoogleWebhookUrl(event) {
+      if (event) event.stopPropagation();
+
+      if (!confirm('Hapus Google Apps Script Deployment URL dari LocalStorage?')) return;
+
+      localStorage.removeItem(STORAGE_KEYS.googleWebhookUrl);
+
+      const input = document.getElementById('googleWebhookUrl');
+      if (input) input.value = '';
+
+      updateWebhookSavedText();
+      updateCloudStatus();
+      alert('Webhook URL sudah dihapus. Aplikasi kembali ke OFFLINE // LOCAL ONLY.');
+    }
+
+    function getGoogleWebhookUrl() {
+      const input = document.getElementById('googleWebhookUrl');
+      const inputUrl = input ? input.value.trim() : '';
+      const savedUrl = localStorage.getItem(STORAGE_KEYS.googleWebhookUrl) || '';
+
+      if (inputUrl && inputUrl !== savedUrl) {
+        localStorage.setItem(STORAGE_KEYS.googleWebhookUrl, inputUrl);
+        updateWebhookSavedText();
+        return inputUrl;
+      }
+
+      return inputUrl || savedUrl;
+    }
+
+    function updateCloudStatus(mode = null, message = null) {
+      const status = document.getElementById('cloudStatusText');
+      const autoSyncMode = document.getElementById('autoSyncModeText');
+      if (!status) return;
+
+      const url = getGoogleWebhookUrl();
+
+      status.classList.remove('cloud-online', 'cloud-offline', 'cloud-syncing');
+      if (autoSyncMode) autoSyncMode.classList.remove('cloud-online', 'cloud-offline', 'cloud-syncing');
+
+      if (mode === 'syncing') {
+        status.textContent = message || 'SYNCING // POSTING JSON NO-CORS';
+        status.classList.add('cloud-syncing');
+        if (autoSyncMode) {
+          autoSyncMode.textContent = 'AUTO SYNC RUNNING';
+          autoSyncMode.classList.add('cloud-syncing');
+        }
+        return;
+      }
+
+      if (mode === 'error') {
+        status.textContent = message || 'ERROR // CHECK APPS SCRIPT URL';
+        status.classList.add('cloud-offline');
+        if (autoSyncMode) {
+          autoSyncMode.textContent = 'AUTO SYNC ERROR';
+          autoSyncMode.classList.add('cloud-offline');
+        }
+        return;
+      }
+
+      if (url) {
+        status.textContent = message || 'ONLINE // GOOGLE SHEETS ACTIVE';
+        status.classList.add('cloud-online');
+        if (autoSyncMode) {
+          autoSyncMode.textContent = 'AUTO SYNC ARMED';
+          autoSyncMode.classList.add('cloud-online');
+        }
+      } else {
+        status.textContent = message || 'OFFLINE // LOCAL ONLY';
+        status.classList.add('cloud-offline');
+        if (autoSyncMode) {
+          autoSyncMode.textContent = 'WAITING URL';
+          autoSyncMode.classList.add('cloud-offline');
+        }
+      }
+    }
+
+    function setLastSyncLabel() {
+      const now = new Date().toLocaleString('id-ID');
+      localStorage.setItem(STORAGE_KEYS.cloudLastSync, now);
+      const lastSyncEl = document.getElementById('cloudLastSyncText');
+      if (lastSyncEl) lastSyncEl.textContent = `Last sync: ${now}`;
+    }
+
+    function buildCloudPayload(action, entityType, changedRecord = null) {
+      return {
+        source: 'P3R_FINANCE_RELOADED_HUD',
+        cloudTarget: 'GOOGLE_SHEETS_APPS_SCRIPT',
+        action,
+        entityType,
+        eventTime: new Date().toISOString(),
+        changedRecord,
+        data: {
+          transactions,
+          investments
+        },
+        summary: {
+          totalTransactions: transactions.length,
+          totalInvestments: investments.length,
+          totalIncome: transactions.filter(item => item.type === 'income').reduce((sum, item) => sum + Number(item.amount || 0), 0),
+          totalExpense: transactions.filter(item => item.type === 'expense').reduce((sum, item) => sum + Number(item.amount || 0), 0),
+          totalInvestmentCapital: investments.reduce((sum, item) => sum + Number(item.amount || 0), 0)
+        }
+      };
+    }
+
+    async function postToGoogleAppsScript(payload, silent = false) {
+      const url = getGoogleWebhookUrl();
+
+      if (!url) {
+        updateCloudStatus();
+        if (!silent) alert('Google Apps Script Deployment URL belum diisi. Sistem tetap berjalan offline via LocalStorage.');
+        return { skipped: true };
+      }
+
+      try {
+        localStorage.setItem(STORAGE_KEYS.googleWebhookUrl, url);
+        updateWebhookSavedText();
+        updateCloudStatus('syncing');
+
+        await fetch(url, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: {
+            'Content-Type': 'text/plain;charset=utf-8'
+          },
+          body: JSON.stringify(payload)
+        });
+
+        setLastSyncLabel();
+        updateCloudStatus(null, 'SENT // GOOGLE SHEETS QUEUED');
+
+        if (!silent) {
+          alert('Request sync sudah dikirim ke Google Apps Script. Mode no-cors tidak bisa membaca response, jadi cek Google Sheets Anda untuk memastikan data masuk.');
+        }
+
+        setTimeout(() => updateCloudStatus(), 1800);
+        return { ok: true };
+      } catch (error) {
+        console.error('Google Sheets cloud sync failed:', error);
+        updateCloudStatus('error');
+        if (!silent) alert(`Cloud sync gagal dikirim: ${error.message}\n\nData tetap aman di LocalStorage.`);
+        return { ok: false, error };
+      }
+    }
+
+    async function syncCloudEvent(action, entityType, changedRecord) {
+      const url = getGoogleWebhookUrl();
+
+      if (!url) {
+        updateCloudStatus();
+        return;
+      }
+
+      const payload = buildCloudPayload(action, entityType, changedRecord);
+      console.info('[P3R AUTO-SYNC]', action, entityType, changedRecord);
+      await postToGoogleAppsScript(payload, true);
+    }
+
+    async function syncAllLocalDataToCloud(event) {
+      if (event) event.stopPropagation();
+      const payload = buildCloudPayload('SYNC_ALL_LOCAL_DATA', 'FULL_BACKUP', null);
+      await postToGoogleAppsScript(payload, false);
+    }
+
+    async function testCloudWebhook(event) {
+      if (event) event.stopPropagation();
+      const payload = {
+        source: 'P3R_FINANCE_RELOADED_HUD',
+        cloudTarget: 'GOOGLE_SHEETS_APPS_SCRIPT',
+        action: 'TEST_WEBHOOK_LINK',
+        entityType: 'PING',
+        eventTime: new Date().toISOString(),
+        message: 'Webhook test from P3R Finance Re-Loaded HUD',
+        dataPreview: {
+          totalTransactions: transactions.length,
+          totalInvestments: investments.length
+        }
+      };
+      await postToGoogleAppsScript(payload, false);
+    }
+
+    function setDefaultDates() {
+      const today = new Date().toISOString().split('T')[0];
+      const input = document.getElementById('transactionDate');
+      if (input && !input.value) input.value = today;
+    }
+
+    function renderAll() {
+      renderPeriodOptions();
+      renderCashDashboard();
+      renderInvestmentDashboard();
+    }
+
+    function switchTab(tabName) {
+      const cashTab = document.getElementById('cashTab');
+      const investmentTab = document.getElementById('investmentTab');
+      const cashBtn = document.getElementById('tabCashBtn');
+      const investBtn = document.getElementById('tabInvestBtn');
+
+      if (tabName === 'cash') {
+        cashTab.classList.remove('hidden');
+        investmentTab.classList.add('hidden');
+        cashBtn.className = 'hud-btn tab-active';
+        investBtn.className = 'hud-btn tab-inactive';
+        setTimeout(renderCashDashboard, 80);
+      } else {
+        cashTab.classList.add('hidden');
+        investmentTab.classList.remove('hidden');
+        cashBtn.className = 'hud-btn tab-inactive';
+        investBtn.className = 'hud-btn tab-active';
+        setTimeout(renderInvestmentDashboard, 80);
+      }
+    }
+
+    function formatCurrency(value) {
+      return rupiahFormatter.format(Number(value || 0));
+    }
+
+    function formatDate(dateString) {
+      if (!dateString) return '-';
+      const date = new Date(dateString + 'T00:00:00');
+      return date.toLocaleDateString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric'
+      });
+    }
+
+    function getMonthKey(dateString) {
+      const date = new Date(dateString + 'T00:00:00');
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      return `${year}-${month}`;
+    }
+
+    function getCurrentMonthKey() {
+      const date = new Date();
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      return `${year}-${month}`;
+    }
+
+    function getMonthLabel(monthKey) {
+      const [year, month] = monthKey.split('-').map(Number);
+      return monthFormatter.format(new Date(year, month - 1, 1));
+    }
+
+    function renderPeriodOptions() {
+      const select = document.getElementById('periodFilter');
+      const previousValue = select.value;
+      const periodKeys = [...new Set(transactions.map(item => getMonthKey(item.date)))]
+        .sort((a, b) => b.localeCompare(a));
+
+      if (!periodKeys.includes(getCurrentMonthKey())) {
+        periodKeys.unshift(getCurrentMonthKey());
+      }
+
+      select.innerHTML = periodKeys.map(key => `<option value="${key}">${getMonthLabel(key)}</option>`).join('');
+
+      if (previousValue && periodKeys.includes(previousValue)) {
+        select.value = previousValue;
+      } else {
+        select.value = periodKeys[0] || getCurrentMonthKey();
+      }
+    }
+
+    function getSelectedMonthTransactions() {
+      const selectedPeriod = document.getElementById('periodFilter').value || getCurrentMonthKey();
+      return transactions
+        .filter(item => getMonthKey(item.date) === selectedPeriod)
+        .sort((a, b) => new Date(b.date) - new Date(a.date));
+    }
+
+    function addTransaction(event) {
+      event.preventDefault();
+
+      const type = document.querySelector('input[name="transactionType"]:checked').value;
+      const amount = Number(document.getElementById('transactionAmount').value);
+      const date = document.getElementById('transactionDate').value;
+      const category = document.getElementById('transactionCategory').value;
+      const note = document.getElementById('transactionNote').value.trim();
+
+      if (!amount || amount <= 0) {
+        alert('Nominal harus lebih besar dari 0.');
+        return;
+      }
+
+      transactions.push({
+        id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+        type,
+        amount,
+        date,
+        category,
+        note,
+        createdAt: new Date().toISOString()
+      });
+
+      saveTransactions();
+      syncCloudEvent('CREATE_TRANSACTION', 'TRANSACTION', transactions[transactions.length - 1]);
+
+      document.getElementById('transactionForm').reset();
+      document.querySelector('input[name="transactionType"][value="income"]').checked = true;
+      setDefaultDates();
+
+      renderPeriodOptions();
+      document.getElementById('periodFilter').value = getMonthKey(date);
+      renderCashDashboard();
+    }
+
+    function deleteTransaction(id) {
+      if (!confirm('Delete this transaction log?')) return;
+      const deletedRecord = transactions.find(item => item.id === id) || null;
+      transactions = transactions.filter(item => item.id !== id);
+      saveTransactions();
+      syncCloudEvent('DELETE_TRANSACTION', 'TRANSACTION', deletedRecord);
+      renderPeriodOptions();
+      renderCashDashboard();
+    }
+
+    function renderCashDashboard() {
+      const rows = getSelectedMonthTransactions();
+      const totalIncome = rows
+        .filter(item => item.type === 'income')
+        .reduce((sum, item) => sum + Number(item.amount), 0);
+      const totalExpense = rows
+        .filter(item => item.type === 'expense')
+        .reduce((sum, item) => sum + Number(item.amount), 0);
+      const balance = totalIncome - totalExpense;
+
+      document.getElementById('balanceCard').textContent = formatCurrency(balance);
+      document.getElementById('incomeCard').textContent = formatCurrency(totalIncome);
+      document.getElementById('expenseCard').textContent = formatCurrency(totalExpense);
+
+      renderTransactionTable(rows);
+      renderCashFlowChart(totalIncome, totalExpense);
+      renderExpensePieChart(rows);
+    }
+
+    function renderTransactionTable(rows) {
+      const tbody = document.getElementById('transactionTableBody');
+      const empty = document.getElementById('transactionEmpty');
+
+      if (rows.length === 0) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+
+      empty.classList.add('hidden');
+
+      tbody.innerHTML = rows.map(item => {
+        const isIncome = item.type === 'income';
+        const flow = isIncome
+          ? '<span class="font-hud text-xs font-black text-hud-gain drop-shadow-[0_0_8px_rgba(0,255,156,.6)]">INFLOW</span>'
+          : '<span class="font-hud text-xs font-black text-hud-loss drop-shadow-[0_0_8px_rgba(255,61,138,.6)]">OUTFLOW</span>';
+        const amountClass = isIncome ? 'text-hud-gain' : 'text-hud-loss';
+        const sign = isIncome ? '+' : '-';
+
+        return `
+          <tr class="table-row-hud">
+            <td class="whitespace-nowrap px-4 py-3 font-semibold text-cyan-100">${formatDate(item.date)}</td>
+            <td class="whitespace-nowrap px-4 py-3">${flow}</td>
+            <td class="whitespace-nowrap px-4 py-3 font-semibold text-cyan-50">${item.category}</td>
+            <td class="min-w-56 px-4 py-3 text-cyan-100/58">${item.note || '-'}</td>
+            <td class="whitespace-nowrap px-4 py-3 text-right font-hud font-black ${amountClass}">${sign} ${formatCurrency(item.amount)}</td>
+            <td class="whitespace-nowrap px-4 py-3 text-center">
+              <button class="hud-btn-danger" onclick="deleteTransaction('${item.id}')">✖</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function chartBaseOptions() {
+      return {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            labels: {
+              color: '#dffaff',
+              usePointStyle: true,
+              boxWidth: 10,
+              font: {
+                family: 'Space Grotesk',
+                weight: 700
+              }
+            }
+          }
+        }
+      };
+    }
+
+    function renderCashFlowChart(totalIncome, totalExpense) {
+      const canvas = document.getElementById('cashFlowChart');
+      const empty = document.getElementById('cashFlowEmpty');
+      const hasData = totalIncome > 0 || totalExpense > 0;
+
+      if (!hasData) {
+        canvas.classList.add('hidden');
+        empty.classList.remove('hidden');
+        if (cashFlowChart) cashFlowChart.destroy();
+        cashFlowChart = null;
+        return;
+      }
+
+      canvas.classList.remove('hidden');
+      empty.classList.add('hidden');
+
+      if (cashFlowChart) cashFlowChart.destroy();
+
+      cashFlowChart = new Chart(canvas, {
+        type: 'bar',
+        data: {
+          labels: ['INFLOW', 'OUTFLOW'],
+          datasets: [{
+            label: 'Cashflow',
+            data: [totalIncome, totalExpense],
+            backgroundColor: ['rgba(0, 255, 156, .82)', 'rgba(255, 61, 138, .82)'],
+            borderColor: ['#00ff9c', '#ff3d8a'],
+            borderWidth: 2,
+            borderRadius: 0
+          }]
+        },
+        options: {
+          ...chartBaseOptions(),
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: context => formatCurrency(context.raw)
+              }
+            }
+          },
+          scales: {
+            x: {
+              ticks: { color: '#dffaff', font: { family: 'Orbitron', weight: 800 } },
+              grid: { color: 'rgba(0,229,255,.08)' }
+            },
+            y: {
+              beginAtZero: true,
+              ticks: {
+                color: '#b8f5ff',
+                callback: value => 'Rp' + Number(value).toLocaleString('id-ID')
+              },
+              grid: { color: 'rgba(0,229,255,.13)' }
+            }
+          }
+        }
+      });
+    }
+
+    function renderExpensePieChart(rows) {
+      const canvas = document.getElementById('expensePieChart');
+      const empty = document.getElementById('expensePieEmpty');
+      const map = {};
+
+      rows.filter(item => item.type === 'expense').forEach(item => {
+        map[item.category] = (map[item.category] || 0) + Number(item.amount);
+      });
+
+      const labels = Object.keys(map);
+      const values = Object.values(map);
+
+      if (labels.length === 0) {
+        canvas.classList.add('hidden');
+        empty.classList.remove('hidden');
+        if (expensePieChart) expensePieChart.destroy();
+        expensePieChart = null;
+        return;
+      }
+
+      canvas.classList.remove('hidden');
+      empty.classList.add('hidden');
+
+      if (expensePieChart) expensePieChart.destroy();
+
+      expensePieChart = new Chart(canvas, {
+        type: 'doughnut',
+        data: {
+          labels,
+          datasets: [{
+            data: values,
+            backgroundColor: hudPalette,
+            borderColor: '#06111b',
+            borderWidth: 4,
+            hoverOffset: 12
+          }]
+        },
+        options: {
+          ...chartBaseOptions(),
+          cutout: '60%',
+          plugins: {
+            ...chartBaseOptions().plugins,
+            tooltip: {
+              callbacks: {
+                label: context => {
+                  const total = values.reduce((sum, value) => sum + value, 0);
+                  const percent = total ? ((context.raw / total) * 100).toFixed(1) : 0;
+                  return `${context.label}: ${formatCurrency(context.raw)} (${percent}%)`;
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function addInvestment(event) {
+      event.preventDefault();
+
+      const platform = document.getElementById('platformName').value.trim();
+      const instrument = document.getElementById('instrumentType').value;
+      const code = document.getElementById('assetCode').value.trim().toUpperCase();
+      const amount = Number(document.getElementById('investmentAmount').value);
+
+      if (!platform) {
+        alert('Nama platform wajib diisi.');
+        return;
+      }
+
+      if (!amount || amount <= 0) {
+        alert('Nominal modal harus lebih besar dari 0.');
+        return;
+      }
+
+      const existing = investments.find(item =>
+        item.platform.toLowerCase() === platform.toLowerCase() &&
+        item.instrument === instrument &&
+        (item.code || '').toLowerCase() === code.toLowerCase()
+      );
+
+      let changedInvestment = null;
+
+      if (existing) {
+        const confirmation = confirm(
+          `Asset weapon sudah terdaftar:\n${platform} / ${instrument}${code ? ' / ' + code : ''}\n\nOK = akumulasi modal\nCancel = batal`
+        );
+        if (!confirmation) return;
+
+        existing.amount = Number(existing.amount) + amount;
+        existing.updatedAt = new Date().toISOString();
+        changedInvestment = existing;
+      } else {
+        changedInvestment = {
+          id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+          platform,
+          instrument,
+          code,
+          amount,
+          createdAt: new Date().toISOString()
+        };
+        investments.push(changedInvestment);
+      }
+
+      saveInvestments();
+      syncCloudEvent(existing ? 'ACCUMULATE_INVESTMENT' : 'CREATE_INVESTMENT', 'INVESTMENT', changedInvestment);
+      document.getElementById('investmentForm').reset();
+      renderInvestmentDashboard();
+    }
+
+    function deleteInvestment(id) {
+      if (!confirm('Delete this asset weapon?')) return;
+      const deletedRecord = investments.find(item => item.id === id) || null;
+      investments = investments.filter(item => item.id !== id);
+      saveInvestments();
+      syncCloudEvent('DELETE_INVESTMENT', 'INVESTMENT', deletedRecord);
+      renderInvestmentDashboard();
+    }
+
+    function renderInvestmentDashboard() {
+      const total = investments.reduce((sum, item) => sum + Number(item.amount), 0);
+      document.getElementById('investmentTotalCard').textContent = formatCurrency(total);
+      renderAllocationChart();
+      renderInvestmentTable();
+      renderSimulationOptions();
+      renderSimulation();
+    }
+
+    function groupInvestmentsByPlatform() {
+      const map = {};
+      investments.forEach(item => {
+        map[item.platform] = (map[item.platform] || 0) + Number(item.amount);
+      });
+      return map;
+    }
+
+    function renderAllocationChart() {
+      const canvas = document.getElementById('allocationChart');
+      const empty = document.getElementById('allocationEmpty');
+      const map = groupInvestmentsByPlatform();
+      const labels = Object.keys(map);
+      const values = Object.values(map);
+
+      if (labels.length === 0) {
+        canvas.classList.add('hidden');
+        empty.classList.remove('hidden');
+        if (allocationChart) allocationChart.destroy();
+        allocationChart = null;
+        return;
+      }
+
+      canvas.classList.remove('hidden');
+      empty.classList.add('hidden');
+
+      if (allocationChart) allocationChart.destroy();
+
+      allocationChart = new Chart(canvas, {
+        type: 'doughnut',
+        data: {
+          labels,
+          datasets: [{
+            data: values,
+            backgroundColor: hudPalette,
+            borderColor: '#06111b',
+            borderWidth: 4,
+            hoverOffset: 12
+          }]
+        },
+        options: {
+          ...chartBaseOptions(),
+          cutout: '62%',
+          plugins: {
+            ...chartBaseOptions().plugins,
+            tooltip: {
+              callbacks: {
+                label: context => {
+                  const total = values.reduce((sum, value) => sum + value, 0);
+                  const percent = total ? ((context.raw / total) * 100).toFixed(1) : 0;
+                  return `${context.label}: ${formatCurrency(context.raw)} (${percent}%)`;
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function renderInvestmentTable() {
+      const tbody = document.getElementById('investmentTableBody');
+      const empty = document.getElementById('investmentEmpty');
+
+      if (investments.length === 0) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+
+      empty.classList.add('hidden');
+
+      tbody.innerHTML = [...investments]
+        .sort((a, b) => a.platform.localeCompare(b.platform))
+        .map(item => `
+          <tr class="table-row-hud">
+            <td class="whitespace-nowrap px-4 py-3 font-hud font-black text-white">${escapeHTML(item.platform)}</td>
+            <td class="whitespace-nowrap px-4 py-3 font-semibold text-cyan-50">${escapeHTML(item.instrument)}</td>
+            <td class="whitespace-nowrap px-4 py-3">
+              ${item.code
+                ? `<span class="border border-cyan-300/35 bg-cyan-300/10 px-3 py-1 font-hud text-xs font-black text-cyan-200">${escapeHTML(item.code)}</span>`
+                : '<span class="text-cyan-100/35">-</span>'}
+            </td>
+            <td class="whitespace-nowrap px-4 py-3 text-right font-hud font-black text-cyan-300 drop-shadow-[0_0_8px_rgba(0,229,255,.5)]">${formatCurrency(item.amount)}</td>
+            <td class="whitespace-nowrap px-4 py-3 text-center">
+              <button class="hud-btn-danger" onclick="deleteInvestment('${item.id}')">✖</button>
+            </td>
+          </tr>
+        `).join('');
+    }
+
+    function renderSimulationOptions() {
+      const select = document.getElementById('simulationAsset');
+      if (!select) return;
+
+      const currentValue = select.value;
+
+      if (investments.length === 0) {
+        select.innerHTML = '<option value="">No asset registered</option>';
+        return;
+      }
+
+      select.innerHTML = investments
+        .map(item => {
+          const labelParts = [
+            item.platform,
+            item.instrument,
+            item.code ? item.code : 'NO-CODE',
+            formatCurrency(item.amount)
+          ];
+          return `<option value="${escapeAttr(item.id)}">${escapeHTML(labelParts.join(' / '))}</option>`;
+        })
+        .join('');
+
+      if (currentValue && investments.some(item => item.id === currentValue)) {
+        select.value = currentValue;
+      }
+    }
+
+    function renderSimulation() {
+      const select = document.getElementById('simulationAsset');
+      const currentValueInput = document.getElementById('currentMarketValue');
+      const empty = document.getElementById('simulationEmpty');
+      const result = document.getElementById('simulationResult');
+
+      if (!select || !currentValueInput || !empty || !result) return;
+
+      const assetId = select.value;
+      const asset = investments.find(item => item.id === assetId);
+      const currentValue = Number(currentValueInput.value || 0);
+
+      if (!asset) {
+        empty.classList.remove('hidden');
+        result.classList.add('hidden');
+        return;
+      }
+
+      const investedCapital = Number(asset.amount || 0);
+      const profitLoss = currentValue - investedCapital;
+      const returnPercent = investedCapital > 0 ? (profitLoss / investedCapital) * 100 : 0;
+      const currentVsCapitalPercent = investedCapital > 0 ? (currentValue / investedCapital) * 100 : 0;
+      const maxScale = Math.max(investedCapital, currentValue, 1);
+      const capitalBarWidth = (investedCapital / maxScale) * 100;
+      const valueBarWidth = (currentValue / maxScale) * 100;
+
+      empty.classList.add('hidden');
+      result.classList.remove('hidden');
+
+      document.getElementById('investedCapitalText').textContent = formatCurrency(investedCapital);
+      document.getElementById('currentValueText').textContent = formatCurrency(currentValue);
+      document.getElementById('capitalPercent').textContent = '100%';
+      document.getElementById('valuePercent').textContent = `${currentVsCapitalPercent.toFixed(1)}%`;
+      document.getElementById('capitalBar').style.width = `${Math.min(capitalBarWidth, 100)}%`;
+      document.getElementById('valueBar').style.width = `${Math.min(valueBarWidth, 100)}%`;
+
+      const valueText = document.getElementById('currentValueText');
+      const valueBar = document.getElementById('valueBar');
+      const insight = document.getElementById('simulationInsight');
+
+      valueText.classList.remove('text-hud-gain', 'text-hud-loss', 'text-white');
+      valueBar.className = 'progress-fill';
+
+      const assetName = `${asset.platform}${asset.code ? ' / ' + asset.code : ''}`;
+
+      if (currentValue <= 0) {
+        valueText.classList.add('text-white');
+        valueBar.classList.add('bg-blue-400', 'text-blue-400');
+        insight.style.borderColor = 'rgba(0,229,255,.24)';
+        insight.style.background = 'rgba(0,229,255,.05)';
+        insight.style.color = '#dffaff';
+        insight.textContent = `Masukkan Nilai Sekarang untuk menghitung posisi untung/rugi ${assetName}.`;
+        return;
+      }
+
+      if (profitLoss > 0) {
+        valueText.classList.add('text-hud-gain');
+        valueBar.classList.add('bg-emerald-300', 'text-emerald-300');
+        insight.style.borderColor = 'rgba(0,255,156,.42)';
+        insight.style.background = 'rgba(0,255,156,.10)';
+        insight.style.color = '#ccffe9';
+        insight.textContent = `✅ PROFIT +${returnPercent.toFixed(2)}% // ${assetName} sedang untung ${formatCurrency(profitLoss)} dari modal ${formatCurrency(investedCapital)}.`;
+      } else if (profitLoss < 0) {
+        valueText.classList.add('text-hud-loss');
+        valueBar.classList.add('bg-pink-400', 'text-pink-400');
+        insight.style.borderColor = 'rgba(255,61,138,.48)';
+        insight.style.background = 'rgba(255,61,138,.10)';
+        insight.style.color = '#ffd6e8';
+        insight.textContent = `⚠️ LOSS ${returnPercent.toFixed(2)}% // ${assetName} sedang minus ${formatCurrency(Math.abs(profitLoss))} dari modal ${formatCurrency(investedCapital)}.`;
+      } else {
+        valueText.classList.add('text-white');
+        valueBar.classList.add('bg-cyan-300', 'text-cyan-300');
+        insight.style.borderColor = 'rgba(0,229,255,.35)';
+        insight.style.background = 'rgba(0,229,255,.08)';
+        insight.style.color = '#dffaff';
+        insight.textContent = `➖ BREAK EVEN 0.00% // ${assetName} berada di titik impas. Nilai sekarang sama dengan modal investasi.`;
+      }
+    }
+
+    function transactionRows(data) {
+      return data.map(item => ({
+        Tanggal: item.date,
+        Jenis: item.type === 'income' ? 'Pendapatan / INFLOW' : 'Pengeluaran / OUTFLOW',
+        Kategori: item.category,
+        Catatan: item.note || '',
+        Nominal: Number(item.amount),
+        Dibuat_Pada: item.createdAt || ''
+      }));
+    }
+
+    function investmentRows(data) {
+      return data.map(item => ({
+        Platform: item.platform,
+        Jenis_Instrumen: item.instrument,
+        Kode_Ticker_Saham_ETF: item.code || '',
+        Modal: Number(item.amount),
+        Dibuat_Pada: item.createdAt || '',
+        Diperbarui_Pada: item.updatedAt || ''
+      }));
+    }
+
+    function exportAllData() {
+      const workbook = XLSX.utils.book_new();
+      const transactionSheet = XLSX.utils.json_to_sheet(transactionRows(transactions));
+      const investmentSheet = XLSX.utils.json_to_sheet(investmentRows(investments));
+
+      XLSX.utils.book_append_sheet(workbook, transactionSheet, 'Semua Transaksi Tunai');
+      XLSX.utils.book_append_sheet(workbook, investmentSheet, 'Alokasi Investasi');
+
+      XLSX.writeFile(workbook, `P3R_Finance_Backup_${new Date().toISOString().split('T')[0]}.xlsx`);
+    }
+
+    function exportCurrentMonthTransactions() {
+      const selectedPeriod = document.getElementById('periodFilter').value || getCurrentMonthKey();
+      const rows = transactionRows(getSelectedMonthTransactions());
+
+      if (rows.length === 0) {
+        alert('Belum ada transaction log pada Active Phase ini untuk diexport.');
+        return;
+      }
+
+      const workbook = XLSX.utils.book_new();
+      const worksheet = XLSX.utils.json_to_sheet(rows);
+
+      XLSX.utils.book_append_sheet(workbook, worksheet, sanitizeSheetName(`Logs ${selectedPeriod}`));
+      XLSX.writeFile(workbook, `P3R_Transaction_Logs_${selectedPeriod}.xlsx`);
+    }
+
+    function exportInvestmentsOnly() {
+      const rows = investmentRows(investments);
+
+      if (rows.length === 0) {
+        alert('Belum ada tactical asset inventory untuk diexport.');
+        return;
+      }
+
+      const workbook = XLSX.utils.book_new();
+      const worksheet = XLSX.utils.json_to_sheet(rows);
+
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Tactical Assets');
+      XLSX.writeFile(workbook, `P3R_Tactical_Assets_${new Date().toISOString().split('T')[0]}.xlsx`);
+    }
+
+    function sanitizeSheetName(name) {
+      return String(name || 'Sheet').replace(/[\\/?*\[\]:]/g, ' ').slice(0, 31);
+    }
+
+    function escapeHTML(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function escapeAttr(value) {
+      return escapeHTML(value).replace(/`/g, '&#096;');
+    }
+  </script>
+</body>
+</html>
